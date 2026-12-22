@@ -1,0 +1,16 @@
+{
+  "name": "ci-node-docker",
+  "version": "1.0.0",
+  "description": "A tiny Node.js API used to practice Docker-based CI",
+  "main": "src/server.js",
+  "private": true,
+  "engines": {
+    "node": ">=20"
+  },
+  "scripts": {
+    "start": "node src/server.js",
+    "test": "node --test",
+    "test:coverage": "node --test --experimental-test-coverage"
+  },
+  "license": "MIT"
+}
