@@ -48,10 +48,39 @@ ECS, Kubernetes) a tested artifact to run.
 - **npm removed from the runtime image.** It is only needed to install packages, not to run
   the app. Removing it makes the image smaller with fewer things to scan.
 - **`USER node`.** The app doesn't run as root, so a compromise does less damage.
-- **`HEALTHCHECK`.** Docker and orchestrators can tell whether the app is healthy.
+- **`apk upgrade`.** Installs OS security fixes released after the base image was published.
+- **`HEALTHCHECK`.** Docker and orchestrators can tell whether the app is healthy. It uses
+  Node's built-in `fetch` instead of busybox `wget` (see section 4).
 - **`.dockerignore`.** Keeps `.git`, tests and docs out of the image.
 
-## 4. Exercises
+## 4. A real security-gate failure (this happened on this repo)
+
+The first full run of this pipeline **failed at the Trivy scan**:
+
+```
+Total: 3 (HIGH: 3, CRITICAL: 0)
+busybox  CVE-2026-124747  HIGH  installed 1.38.0-r9  fixed 1.38.0-r12
+        heap buffer overflow in wget
+```
+
+Tests and the smoke test were green, so the app itself was fine. The problem was in the
+**base image** (`node:22-alpine`): Alpine had already released a fixed busybox, but the official
+Node image hadn't been rebuilt with it yet. The image was never pushed, which is the point of a gate.
+
+The fix, which is what you would do at work:
+
+1. **Patch at build time.** `RUN apk upgrade --no-cache` pulls in the fixed busybox.
+2. **Remove the need for the vulnerable tool.** The `HEALTHCHECK` used busybox `wget`, so it
+   now uses Node's `fetch` instead.
+3. **Don't just raise the threshold or ignore the CVE.** Ignoring (`.trivyignore`) is only
+   acceptable when the vulnerable code can't be reached and there is no fix, and it should be
+   written down with a reason.
+
+One catch: Docker layer caching can keep an old `apk upgrade` layer. Teams usually also rebuild
+images on a schedule (for example a nightly `schedule:` trigger with caching off) so new fixes are
+picked up even when the code hasn't changed.
+
+## 5. Exercises
 
 1. **Green run.** Push to `main`. After it finishes, find the image under the repo's **Packages**.
 2. **PR behaviour.** Open a PR with any small change. Confirm that the **Push image** step is
@@ -68,7 +97,7 @@ ECS, Kubernetes) a tested artifact to run.
    then open `http://localhost:8080/version`. It shows the commit SHA of the build.
 7. **Add a Node version.** Add `24` to the test matrix.
 
-## 5. Interview questions you can now answer
+## 6. Interview questions you can now answer
 
 - Why build the image once and then test and scan that same image?
 - What does a smoke test catch that unit tests miss?
@@ -76,3 +105,4 @@ ECS, Kubernetes) a tested artifact to run.
 - How do you tag images so you can trace them back to a commit?
 - What is `GITHUB_TOKEN`, and why prefer it to a stored password?
 - What is a multi-stage Dockerfile, and why run as a non-root user?
+- Your scan fails on a CVE in the base image. What do you do?
